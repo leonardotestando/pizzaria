@@ -1,0 +1,2380 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel Administrativo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Supabase Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+        // Inicialização do Supabase
+     const SUPABASE_URL = 'https://pqoafjslbvfhwbvepuox.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBxb2FmanNsYnZmaHdidmVwdW94Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjA0NTY5MTYsImV4cCI6MjA3NjAzMjkxNn0.oGIuSfm1BFIB1X079Bb4uz4Pz8z_todLeveO_6AZsHc';
+        const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        // Proteção de Rota com Supabase
+        (async () => {
+            const { data: { session } } = await supabase.auth.getSession();
+            if (!session) {
+                window.location.href = 'login.html'; // Mantém para login
+            }
+        })();
+    </script>
+    <!-- Biblioteca de Gráficos (Chart.js) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="config.js"></script>
+    <style>
+        html {
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        .order-card {
+            transition: all 0.3s ease;
+            animation: fadeIn 0.5s ease-out;
+        }
+        :root {
+            /* Cores são carregadas dinamicamente via JS, estes são os fallbacks */
+            --cor-primaria: #D92B2B;
+            --cor-secundaria: #FFC700;
+            --cor-terciaria: #FDB813;
+            --cor-fundo: #F9F9F9;
+            --cor-texto: #212121;
+            --cor-sucesso: #28a745;
+            --cor-sucesso-fundo: #E8F5E9;
+            --cor-erro: #dc3545;
+            --cor-erro-fundo: #FFEBEE;
+            --cor-aviso: #FFC700;
+            --cor-aviso-fundo: #FFF8E1;
+            --cor-borda: #E5E7EB;
+        }
+        body { 
+            font-family: 'Inter', sans-serif; 
+            background-color: var(--cor-fundo); 
+        }
+        .sidebar-btn.active {
+            background-color: var(--cor-primaria);
+            color: white;
+        }
+        .sidebar-btn.active svg {
+            color: white;
+        }
+        .sidebar-btn:not(.active):hover {
+            background-color: var(--cor-borda);
+        }
+        .filter-btn.active {
+            background-color: var(--cor-primaria);
+            color: white;
+            border-color: var(--cor-primaria);
+        }
+        .finance-filter-btn.active {
+            background-color: var(--cor-primaria);
+            color: white;
+            border-color: var(--cor-primaria);
+        }
+        .order-card.new-order {
+            animation: newOrderPulse 1.5s infinite;
+            border-color: var(--cor-sucesso) !important;
+        }
+        @keyframes newOrderPulse {
+            0% { box-shadow: 0 0 0 0 rgba(var(--cor-sucesso-rgb), 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(var(--cor-sucesso-rgb), 0); }
+            100% { box-shadow: 0 0 0 0 rgba(var(--cor-sucesso-rgb), 0); }
+        }
+        .overdue-order {
+            background-color: var(--cor-erro-fundo);
+            border-color: var(--cor-erro) !important;
+            animation: overduePulse 1.5s infinite;
+        }
+        @keyframes overduePulse {
+            0% { box-shadow: 0 0 0 0 rgba(var(--cor-erro-rgb), 0.7); }
+            70% { box-shadow: 0 0 0 8px rgba(var(--cor-erro-rgb), 0); }
+            100% { box-shadow: 0 0 0 0 rgba(var(--cor-erro-rgb), 0); }
+        }
+        .order-card {
+            transition: all 0.3s ease;
+            animation: fadeIn 0.5s ease-out;
+        }
+        .order-card.new-order {
+            animation: newOrderPulse 1.5s infinite;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .print-area { display: none; }
+        @media print {
+            body * { visibility: hidden; }
+            .print-area, .print-area * { visibility: visible; }
+            .print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                font-family: 'Courier New', monospace;
+            }
+        }
+        .status-btn {
+            transition: all 0.2s ease;
+        }
+        .status-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        /* Kanban styles */
+        .kanban-column {            
+            display: flex;
+            flex-direction: column;
+        }
+        @media (min-width: 768px) {
+            .kanban-column {
+                height: calc(100vh - 150px); /* Altura ajustada para desktop */
+            }
+        }
+        .kanban-cards {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding: 4px; /* Small padding for scrollbar */
+        }
+        .order-card.moving {
+            transition: transform 0.5s ease, opacity 0.5s ease;
+        }
+        /* Drag and Drop styles */
+        .order-card {
+            cursor: grab;
+        }
+        .order-card.not-draggable {
+            cursor: default;
+        }
+        .sortable-ghost {
+            opacity: 0.4;
+            background: #c7d2fe;
+        }
+        /* Custom scrollbar */
+        .kanban-cards::-webkit-scrollbar {
+            width: 6px;
+        }
+        .kanban-cards::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .kanban-cards::-webkit-scrollbar-thumb {
+            background-color: #d1d5db;
+            border-radius: 20px;
+        }
+        .kanban-cards::-webkit-scrollbar-thumb:hover {
+            background-color: #9ca3af;
+        }
+        /* Estilos para os botões de filtro */
+        .filter-btn {
+            transition: all 0.2s ease-in-out;
+            border: 1px solid #d1d5db;
+        }        
+        
+        .filter-btn:not(.active):hover {
+            background-color: #e5e7eb;
+            border-color: #9ca3af;
+        }
+        .finance-filter-btn {
+            padding: 6px 12px;
+            font-size: 14px;
+            border-radius: 9999px;
+            border: 1px solid #d1d5db;
+            background-color: white;
+            color: #4b5563;
+            transition: all 0.2s ease-in-out;
+        }
+        /* Estilos para modo tela cheia */
+        body.fullscreen-mode #sidebar,
+        body.fullscreen-mode header {
+            display: none;
+        }
+        body.fullscreen-mode #main-content {
+            height: 100vh;
+            padding: 0;
+        }
+        body.fullscreen-mode #kanban-board {
+            padding: 1rem; /* Adiciona um pequeno preenchimento nas bordas */
+        }
+        body.fullscreen-mode .kanban-column {
+            height: calc(100vh - 2rem); /* Ajusta a altura das colunas para preencher a tela */
+        }
+
+        /* Estilos para notificações (Toast) */
+        .toast-notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 9999;
+            max-width: 350px;
+            padding: 1rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            transform: translateX(120%);
+            opacity: 0;
+            transition: all 0.4s cubic-bezier(0.21, 1.02, 0.73, 1);
+            display: flex;
+            align-items: flex-start;
+            gap: 0.75rem;
+        }
+        .toast-notification.show {
+            transform: translateX(0);
+            opacity: 1;
+        }
+        .toast-notification.error {
+            background-color: var(--cor-erro);
+            color: white;
+        }
+        .toast-notification.warning {
+            background-color: var(--cor-aviso);
+            color: var(--cor-texto);
+        }
+        .toast-notification.success {
+            background-color: var(--cor-sucesso);
+            color: white;
+        }
+        .toast-notification-icon {
+            flex-shrink: 0;
+            font-size: 1.5rem;
+            line-height: 1;
+        }
+        .toast-notification-content {
+            flex-grow: 1;
+        }
+        .toast-notification-close {
+            background: none;
+            border: none;
+            color: inherit;
+            opacity: 0.7;
+            cursor: pointer;
+            font-size: 1.25rem;
+        }
+        .toast-notification-close:hover {
+            opacity: 1;
+        }
+        /* Melhorias de Responsividade */
+        @media (max-width: 640px) {
+            .kanban-column {
+                min-height: 300px; /* Garante uma altura mínima para colunas vazias em telas pequenas */
+            }
+        }
+
+    </style>
+</head>
+<body class="flex h-screen bg-gray-100">
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="fixed inset-y-0 left-0 w-64 bg-white shadow-md flex flex-col z-20 transform -translate-x-full md:relative md:translate-x-0 transition-transform duration-300 ease-in-out">
+        <div class="p-4 border-b">
+            <h2 class="text-xl font-bold text-gray-800">Gestão</h2>
+        </div>
+        <nav class="flex-1 p-4 space-y-2">
+            <a href="#" onclick="showView('kanban-view')" class="sidebar-btn active flex items-center space-x-3 px-4 py-2.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7"></path></svg>
+                <span class="font-medium">Painel de Pedidos</span>
+            </a>
+            <a href="#" onclick="showView('finance-view')" class="sidebar-btn flex items-center space-x-3 px-4 py-2.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2a4 4 0 00-4-4H3V7h2a4 4 0 004-4V1m0 16l-2-2m2 2l2-2m-2-2l2 2m-2-2l-2-2m6-6l2-2m-2 2l-2-2m2 2l-2 2m2 2l2 2"></path></svg>
+                <span class="font-medium">Financeiro</span>
+            </a>
+            <a href="#" onclick="logout()" class="sidebar-btn flex items-center space-x-3 px-4 py-2.5 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+                <span class="font-medium">Sair</span>
+            </a>
+        </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main id="main-content" class="flex-1 flex flex-col overflow-hidden transition-all duration-300 ease-in-out">
+        <!-- Header -->
+        <header class="bg-white shadow-sm z-10">
+            <div class="container mx-auto p-4 flex flex-wrap justify-between items-center gap-4">
+                <!-- Botão Menu para Mobile -->
+                <button id="menu-toggle" class="md:hidden text-gray-600 hover:text-gray-800">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+                </button>
+
+                <div class="flex items-center space-x-2 sm:space-x-4">
+                    <h1 id="view-title" class="text-2xl font-bold text-gray-800">Painel de Pedidos</h1>
+                </div>
+
+                <div class="flex items-center space-x-2 sm:space-x-4 ml-auto">
+                    <!-- Campo de Busca -->
+                    <div id="search-container" class="relative w-36 sm:w-48 md:w-64">
+                        <input type="search" id="search-orders" placeholder="Buscar pedido..." class="w-full pl-10 pr-4 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-[color:var(--cor-primaria)] focus:border-transparent" oninput="handleSearch()">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                        </div>
+                    </div>
+                    <!-- Botão Tela Cheia -->
+                    <button id="fullscreen-toggle" onclick="toggleFullScreen()" class="text-gray-500 hover:text-[color:var(--cor-primaria)] transition-colors" title="Modo Tela Cheia">
+                        <svg id="fullscreen-icon-open" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1v4m0 0h-4m4 0l-5-5M4 16v4m0 0h4m-4 0l5-5m11 1v-4m0 0h-4m4 0l-5 5"></path></svg>
+                        <svg id="fullscreen-icon-close" class="w-6 h-6 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 14l-5 5m0 0h4v-4m-4 4V10m14 4l5 5m0 0h-4v-4m4 4V10M10 10l-5-5m0 0h4v4m-4-4V14m14-4l5-5m0 0h-4v4m4-4V14"></path></svg>
+                    </button>
+                    <label for="sound-toggle" class="text-sm mr-4">Som:</label>
+                    <input type="checkbox" id="sound-toggle" checked>
+                    <span id="status-indicator" class="text-sm font-medium ml-4"></span>
+                </div>
+            </div>
+            <!-- Filtros de Pedido (agora abaixo do header principal) -->
+            <div id="order-filters" class="container mx-auto px-4 pb-4 flex items-center space-x-2">
+                <button data-filter="all" class="filter-btn active text-sm px-3 py-1.5 rounded-full bg-white text-gray-700 font-medium">Todos</button>
+                <button data-filter="delivery" class="filter-btn text-sm px-3 py-1.5 rounded-full bg-white text-gray-700 font-medium">🛵 Delivery</button>
+                <button data-filter="pickup" class="filter-btn text-sm px-3 py-1.5 rounded-full bg-white text-gray-700 font-medium">🥡 Retirada</button>
+            </div>
+        </header>
+
+        <!-- Content Area -->
+        <div class="flex-1 p-4 overflow-auto">
+            <!-- Kanban View -->
+            <div id="kanban-view" class="view-container">
+                <!-- Kanban Board -->
+                <div id="kanban-board" class="flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-4 md:overflow-x-auto pb-4">
+                    <!-- Coluna Novos -->
+                    <div class="kanban-column bg-gray-100 rounded-lg p-3 w-full md:w-80 lg:w-96 flex-shrink-0">
+                        <div class="flex justify-between items-center mb-4 px-1">
+                            <div class="flex items-center space-x-2">
+                                <span class="w-2 h-2 rounded-full" style="background-color: var(--cor-sucesso);"></span>
+                                <h2 class="font-bold text-lg text-gray-800">Novos Pedidos</h2>
+                            </div>
+                            <span id="count-novo" class="text-sm font-bold px-2.5 py-1 rounded-full" style="background-color: var(--cor-sucesso-fundo); color: var(--cor-sucesso);">0</span>
+                        </div>
+                        <div id="column-novo" class="kanban-cards space-y-3 min-h-[200px]"></div>
+                    </div>
+
+                    <!-- Coluna Em Preparo -->
+                    <div class="kanban-column bg-gray-100 rounded-lg p-3 w-full md:w-80 lg:w-96 flex-shrink-0">
+                        <div class="flex justify-between items-center mb-4 px-1">
+                            <div class="flex items-center space-x-2">
+                                <span class="w-2 h-2 rounded-full" style="background-color: var(--cor-aviso);"></span>
+                                <h2 class="font-bold text-lg text-gray-800">Em Preparo</h2>
+                            </div>
+                            <span id="count-em-preparo" class="text-sm font-bold px-2.5 py-1 rounded-full" style="background-color: var(--cor-aviso-fundo); color: var(--cor-aviso);">0</span>
+                        </div>
+                        <div id="column-em-preparo" class="kanban-cards space-y-3 min-h-[200px]"></div>
+                    </div>
+
+                    <!-- Coluna Finalizados -->
+                    <div class="kanban-column bg-gray-100 rounded-lg p-3 w-full md:w-80 lg:w-96 flex-shrink-0">
+                        <div class="flex justify-between items-center mb-4 px-1">
+                            <div class="flex items-center space-x-2">
+                                <span class="w-2 h-2 bg-gray-500 rounded-full"></span>
+                                <h2 class="font-bold text-lg text-gray-800">Finalizados</h2>
+                            </div>
+                            <span id="count-finalizado" class="bg-gray-200 text-gray-800 text-sm font-bold px-2.5 py-1 rounded-full">0</span>
+                        </div>
+                        <div id="column-finalizado" class="kanban-cards space-y-3 min-h-[200px]"></div>
+                    </div>
+
+                    <!-- Coluna Cancelados -->
+                    <div class="kanban-column rounded-lg p-3 w-full md:w-80 lg:w-96 flex-shrink-0" style="background-color: var(--cor-erro-fundo);">
+                        <div class="flex justify-between items-center mb-4 px-1">
+                            <div class="flex items-center space-x-2">
+                                <span class="w-2 h-2 rounded-full" style="background-color: var(--cor-erro);"></span>
+                                <h2 class="font-bold text-lg" style="color: var(--cor-erro);">Cancelados</h2>
+                            </div>
+                            <span id="count-cancelado" class="text-sm font-bold px-2.5 py-1 rounded-full" style="background-color: var(--cor-erro-fundo); color: var(--cor-erro);">0</span>
+                        </div>
+                        <div id="column-cancelado" class="kanban-cards space-y-3 min-h-[200px]"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Finance View -->
+            <div id="finance-view" class="view-container hidden">
+                <!-- Filtros de Data -->
+                <div class="bg-white p-6 rounded-lg shadow-sm mb-6">
+                    <!-- Título e Info -->
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold text-gray-800 flex items-center gap-2">
+                            <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"></path></svg>
+                            Filtros de Período
+                        </h3>
+                        <span id="period-info" class="text-sm text-gray-500 font-medium"></span>
+                    </div>
+                    
+                    <!-- Filtros Rápidos -->
+                    <div class="mb-4">
+                        <label class="text-sm font-medium text-gray-700 mb-2 block">Períodos Rápidos:</label>
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="filterSales('today')" data-period="today" class="finance-filter-btn active">
+                                <svg class="w-4 h-4 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                Hoje
+                            </button>
+                            <button onclick="filterSales('yesterday')" data-period="yesterday" class="finance-filter-btn">Ontem</button>
+                            <button onclick="filterSales('last7days')" data-period="last7days" class="finance-filter-btn">Últimos 7 dias</button>
+                            <button onclick="filterSales('last30days')" data-period="last30days" class="finance-filter-btn">Últimos 30 dias</button>
+                            <button onclick="filterSales('this_week')" data-period="this_week" class="finance-filter-btn">Esta Semana</button>
+                            <button onclick="filterSales('last_week')" data-period="last_week" class="finance-filter-btn">Semana Passada</button>
+                            <button onclick="filterSales('this_month')" data-period="this_month" class="finance-filter-btn">Este Mês</button>
+                            <button onclick="filterSales('last_month')" data-period="last_month" class="finance-filter-btn">Mês Passado</button>
+                            <button onclick="filterSales('this_year')" data-period="this_year" class="finance-filter-btn">Este Ano</button>
+                        </div>
+                    </div>
+                    
+                    <!-- Filtro Personalizado -->
+                    <div class="border-t pt-4">
+                        <label class="text-sm font-medium text-gray-700 mb-2 block">Período Personalizado:</label>
+                        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                            <div class="flex-1 flex items-center gap-2">
+                                <label for="start-date" class="text-sm text-gray-600 whitespace-nowrap">De:</label>
+                                <input type="date" id="start-date" class="finance-filter-btn flex-1" onchange="deactivatePresetButtons()">
+                            </div>
+                            <div class="flex-1 flex items-center gap-2">
+                                <label for="end-date" class="text-sm text-gray-600 whitespace-nowrap">Até:</label>
+                                <input type="date" id="end-date" class="finance-filter-btn flex-1" onchange="deactivatePresetButtons()">
+                            </div>
+                            <div class="flex gap-2">
+                                <button onclick="filterSales('custom')" data-period="custom" class="finance-filter-btn bg-blue-600 text-white border-blue-600 hover:bg-blue-700 px-6">
+                                    <svg class="w-4 h-4 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                                    Buscar
+                                </button>
+                                <button onclick="clearDateFilters()" class="finance-filter-btn bg-gray-500 text-white border-gray-500 hover:bg-gray-600" title="Limpar filtros">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                </button>
+                                <button onclick="exportFinanceToCSV()" id="export-csv-btn" class="finance-filter-btn bg-green-600 text-white border-green-600 hover:bg-green-700 flex items-center gap-2" title="Exportar dados para CSV">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                                    <span class="hidden sm:inline">Exportar</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Dashboard de Vendas -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                    <!-- Card Vendas no Período -->
+                    <div class="relative bg-gradient-to-br from-green-500 to-teal-600 text-white p-6 rounded-xl shadow-lg overflow-hidden transition-all duration-300 hover:shadow-2xl hover:-translate-y-1">
+                        <div class="absolute -right-4 -top-4 w-24 h-24 bg-white/10 rounded-full"></div>
+                        <div class="relative z-10">
+                            <div class="flex items-center space-x-3">
+                                <div class="bg-white/20 p-2 rounded-full"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v.01"></path></svg></div>
+                                <h3 id="sales-period-label" class="text-base font-medium opacity-90">Vendas</h3>
+                            </div>
+                            <p id="sales-period-total" class="mt-2 text-4xl font-bold tracking-tight">R$ 0,00</p>
+                        </div>
+                    </div>
+                    <!-- Card Pedidos no Período -->
+                    <div class="relative bg-gradient-to-br from-blue-500 to-indigo-600 text-white p-6 rounded-xl shadow-lg overflow-hidden transition-all duration-300 hover:shadow-2xl hover:-translate-y-1">
+                        <div class="absolute -right-4 -bottom-4 w-24 h-24 bg-white/10 rounded-full"></div>
+                        <div class="relative z-10">
+                            <div class="flex items-center space-x-3">
+                                <div class="bg-white/20 p-2 rounded-full"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg></div>
+                                <h3 id="orders-period-label" class="text-base font-medium opacity-90">Pedidos</h3>
+                            </div>
+                            <p id="orders-period-count" class="mt-2 text-4xl font-bold tracking-tight">0</p>
+                        </div>
+                    </div>
+                    <!-- Card Ticket Médio -->
+                    <div class="relative bg-gradient-to-br from-purple-500 to-pink-600 text-white p-6 rounded-xl shadow-lg overflow-hidden transition-all duration-300 hover:shadow-2xl hover:-translate-y-1">
+                        <div class="absolute -right-4 -top-4 w-24 h-24 bg-white/10 rounded-full"></div>
+                        <div class="relative z-10">
+                            <div class="flex items-center space-x-3">
+                                <div class="bg-white/20 p-2 rounded-full"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg></div>
+                                <h3 class="text-base font-medium opacity-90">Ticket Médio</h3>
+                            </div>
+                            <p id="average-ticket" class="mt-2 text-4xl font-bold tracking-tight">R$ 0,00</p>
+                        </div>
+                    </div>
+                    <!-- Card Clientes Únicos -->
+                    <div class="relative bg-gradient-to-br from-orange-500 to-red-600 text-white p-6 rounded-xl shadow-lg overflow-hidden transition-all duration-300 hover:shadow-2xl hover:-translate-y-1">
+                        <div class="absolute -right-4 -bottom-4 w-24 h-24 bg-white/10 rounded-full"></div>
+                        <div class="relative z-10">
+                            <div class="flex items-center space-x-3">
+                                <div class="bg-white/20 p-2 rounded-full"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg></div>
+                                <h3 class="text-base font-medium opacity-90">Clientes</h3>
+                            </div>
+                            <p id="unique-customers" class="mt-2 text-4xl font-bold tracking-tight">0</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Seção CRM - Análise de Clientes -->
+                <div class="bg-white p-6 rounded-lg shadow-lg mb-8">
+                    <div class="flex justify-between items-center mb-6">
+                        <h3 class="text-xl font-bold text-gray-800 flex items-center gap-2">
+                            <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                            Análise de Clientes (CRM)
+                        </h3>
+                        <button onclick="exportCustomersToCSV()" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            Exportar Clientes
+                        </button>
+                    </div>
+                    
+                    <!-- Tabela de Top Clientes -->
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ranking</th>
+                                    <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cliente</th>
+                                    <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Telefone</th>
+                                    <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pedidos</th>
+                                    <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Total Gasto</th>
+                                    <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ticket Médio</th>
+                                    <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Último Pedido</th>
+                                    <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="crm-table-body" class="bg-white divide-y divide-gray-200">
+                                <!-- Linhas serão inseridas dinamicamente -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Grid para Gráfico e Tabela -->
+                <div class="grid grid-cols-1 lg:grid-cols-5 gap-6 mt-8">
+                    <!-- Coluna do Gráfico -->
+                    <div class="lg:col-span-2 bg-white p-4 sm:p-6 rounded-lg shadow">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-4">Receita por Pagamento</h3>
+                        <div class="h-80 flex items-center justify-center">
+                            <canvas id="payment-chart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Coluna da Tabela -->
+                    <div class="lg:col-span-3 bg-white p-4 sm:p-6 rounded-lg shadow">
+                        <h3 class="text-lg font-semibold text-gray-800 mb-4">Detalhes dos Pedidos</h3>
+                        <div class="overflow-x-auto max-h-96">
+                            <table class="min-w-full divide-y divide-gray-200">
+                                <thead class="bg-gray-50 sticky top-0">
+                                    <tr>
+                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pedido</th>
+                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Cliente</th>
+                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Valor</th>
+                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Pagamento</th>
+                                        <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Data</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="finance-table-body" class="bg-white divide-y divide-gray-200">
+                                    <!-- Linhas serão inseridas dinamicamente -->
+                                </tbody>
+                                <tfoot class="bg-gray-100 border-t-2 border-gray-300 font-bold">
+                                    <tr>
+                                        <td colspan="2" class="px-4 py-4 text-right text-sm text-gray-800">Total de Pedidos:</td>
+                                        <td id="finance-total-orders" class="px-4 py-4 text-left text-sm text-blue-700 font-bold">0</td>
+                                        <td class="px-4 py-4 text-right text-sm text-gray-800">Valor Total:</td>
+                                        <td id="finance-total-value" class="px-4 py-4 text-left text-sm text-green-700">R$ 0,00</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Container para as notificações (Toasts) -->
+    <div id="toast-container" class="fixed top-5 right-5 z-[10000] space-y-2"></div>
+
+    <!-- Área de Impressão (oculta) -->
+    <div id="print-content" class="print-area"></div>
+
+    <!-- Biblioteca para gerar PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <!-- Cliente Supabase -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- Biblioteca SortableJS para Drag and Drop -->
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+
+    <script>
+        // --- INÍCIO: Lógica de Logout ---
+        async function logout() {
+            if (confirm('Tem certeza que deseja sair do painel?')) {
+                const { error } = await supabase.auth.signOut();
+                if (error) {
+                    console.error('Erro ao fazer logout:', error);
+                }
+                window.location.href = 'login.html'; // Redireciona para login ao sair
+            }
+        }
+        // --- FIM: Lógica de Logout ---
+
+        // --- INÍCIO: Sistema de Notificação (Toast) ---
+
+        /**
+         * Exibe uma notificação (toast) na tela.
+         * @param {string} message - A mensagem a ser exibida.
+         * @param {string} type - O tipo de notificação ('success', 'error', 'warning').
+         * @param {number} duration - A duração em milissegundos.
+         */
+        function showToast(message, type = 'info', duration = 5000) {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const toastId = `toast-${Date.now()}`;
+            const icons = {
+                success: '✅',
+                error: '❌',
+                warning: '⚠️',
+                info: 'ℹ️'
+            };
+
+            const toast = document.createElement('div');
+            toast.id = toastId;
+            toast.className = `toast-notification ${type}`;
+            toast.innerHTML = `
+                <div class="toast-notification-icon">${icons[type] || 'ℹ️'}</div>
+                <div class="toast-notification-content">
+                    <p class="font-semibold text-sm">${message}</p>
+                </div>
+                <button class="toast-notification-close" onclick="document.getElementById('${toastId}').remove()">&times;</button>
+            `;
+
+            container.appendChild(toast);
+
+            // Animação de entrada
+            setTimeout(() => toast.classList.add('show'), 10);
+
+            // Animação de saída e remoção
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 500);
+            }, duration);
+        }
+
+        // --- FIM: Sistema de Notificação (Toast) ---
+        // --- INÍCIO: Lógica para Busca e Tela Cheia ---
+
+        function handleSearch() {
+            applyFilter(); // A função de filtro agora considera a busca
+        }
+
+        function toggleFullScreen() {
+            const body = document.body;
+            const openIcon = document.getElementById('fullscreen-icon-open');
+            const closeIcon = document.getElementById('fullscreen-icon-close');
+
+            body.classList.toggle('fullscreen-mode');
+
+            const isFullScreen = body.classList.contains('fullscreen-mode');
+            openIcon.classList.toggle('hidden', isFullScreen);
+            closeIcon.classList.toggle('hidden', !isFullScreen);
+
+            if (isFullScreen) {
+                if (document.documentElement.requestFullscreen) {
+                    document.documentElement.requestFullscreen();
+                } else if (document.documentElement.mozRequestFullScreen) { /* Firefox */
+                    document.documentElement.mozRequestFullScreen();
+                } else if (document.documentElement.webkitRequestFullscreen) { /* Chrome, Safari & Opera */
+                    document.documentElement.webkitRequestFullscreen();
+                } else if (document.documentElement.msRequestFullscreen) { /* IE/Edge */
+                    document.documentElement.msRequestFullscreen();
+                }
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                } else if (document.mozCancelFullScreen) {
+                    document.mozCancelFullScreen();
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                } else if (document.msExitFullscreen) {
+                    document.msExitFullscreen();
+                }
+            }
+        }
+
+        // --- FIM: Lógica para Busca e Tela Cheia ---
+        // --- INÍCIO: Lógica para Cores e Responsividade ---
+
+        // Função para aplicar as cores do cardápio
+        async function applyMenuColors() {
+            try {
+                const response = await fetch(CONFIG_CSV_URL);
+                const csvText = await response.text();
+                const rows = csvText.split('\n');
+                const config = {};
+
+                rows.forEach(row => {
+                    const [section, key, value] = row.split(',').map(s => s.trim());
+                    if (section && key && value) {
+                        if (!config[section]) config[section] = {};
+                        config[section][key] = value;
+                    }
+                });
+
+                const root = document.documentElement;
+                const cores = config.cores || {};
+
+                if (cores.cor_primaria) root.style.setProperty('--cor-primaria', cores.cor_primaria);
+                if (cores.cor_secundaria) root.style.setProperty('--cor-secundaria', cores.cor_secundaria);
+                if (cores.cor_terciaria) root.style.setProperty('--cor-terciaria', cores.cor_terciaria);
+                if (cores.cor_fundo) root.style.setProperty('--cor-fundo', cores.cor_fundo);
+                if (cores.cor_texto) root.style.setProperty('--cor-texto', cores.cor_texto);
+                if (cores.cor_sucesso) root.style.setProperty('--cor-sucesso', cores.cor_sucesso);
+                if (cores.cor_erro) root.style.setProperty('--cor-erro', cores.cor_erro);
+                if (cores.cor_aviso) root.style.setProperty('--cor-aviso', cores.cor_aviso);
+                if (cores.cor_borda) root.style.setProperty('--cor-borda', cores.cor_borda);
+
+                // Cores de fundo para status
+                if (cores.cor_sucesso_fundo) root.style.setProperty('--cor-sucesso-fundo', cores.cor_sucesso_fundo);
+                if (cores.cor_erro_fundo) root.style.setProperty('--cor-erro-fundo', cores.cor_erro_fundo);
+                if (cores.cor_aviso_fundo) root.style.setProperty('--cor-aviso-fundo', cores.cor_aviso_fundo);
+
+                // Cores RGB para animações
+                function hexToRgb(hex) {
+                    let result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+                    return result ? `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}` : null;
+                }
+
+                if (cores.cor_sucesso) root.style.setProperty('--cor-sucesso-rgb', hexToRgb(cores.cor_sucesso));
+                if (cores.cor_erro) root.style.setProperty('--cor-erro-rgb', hexToRgb(cores.cor_erro));
+
+                console.log('[Cores] Cores do cardápio aplicadas com sucesso.');
+
+            } catch (error) {
+                console.error('[Cores] Erro ao carregar e aplicar as cores:', error);
+            }
+        }
+
+        // Lógica para o menu lateral responsivo
+        function setupResponsiveSidebar() {
+            const menuToggle = document.getElementById('menu-toggle');
+            const sidebar = document.getElementById('sidebar');
+            const mainContent = document.getElementById('main-content');
+
+            if (menuToggle && sidebar && mainContent) {
+                menuToggle.addEventListener('click', () => {
+                    sidebar.classList.toggle('-translate-x-full');
+                });
+
+                // Fechar sidebar ao clicar fora dela em modo mobile
+                document.addEventListener('click', (event) => {
+                    if (window.innerWidth < 768) { // Apenas em modo mobile
+                        const isClickInsideSidebar = sidebar.contains(event.target);
+                        const isClickOnToggle = menuToggle.contains(event.target);
+
+                        if (!isClickInsideSidebar && !isClickOnToggle && !sidebar.classList.contains('-translate-x-full')) {
+                            sidebar.classList.add('-translate-x-full');
+                        }
+                    }
+                });
+
+                // Fechar sidebar ao clicar em um botão de navegação
+                document.querySelectorAll('.sidebar-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        if (window.innerWidth < 768) {
+                            sidebar.classList.add('-translate-x-full');
+                        }
+                        // Atualiza o botão ativo
+                        document.querySelectorAll('.sidebar-btn').forEach(b => b.classList.remove('active'));
+                        btn.classList.add('active');
+                    });
+                });
+            }
+        }
+
+        // --- FIM: Lógica para Cores e Responsividade ---
+
+        function showView(viewId) {
+            // Esconde todas as views
+            document.querySelectorAll('.view-container').forEach(view => {
+                view.classList.add('hidden');
+            });
+            // Mostra a view selecionada
+            document.getElementById(viewId).classList.remove('hidden');
+
+            // Atualiza o título da página
+            const viewTitle = viewId === 'kanban-view' ? 'Painel de Pedidos' : 'Financeiro';
+            document.getElementById('view-title').textContent = viewTitle;
+            document.getElementById('order-filters').style.display = viewId === 'kanban-view' ? 'flex' : 'none'; // Desktop
+            document.getElementById('search-container').style.display = viewId === 'kanban-view' ? 'block' : 'none';
+
+            // Se a view financeira for aberta, carrega os dados do dia
+            if (viewId === 'finance-view') {
+                // Timeout para garantir que a view está visível antes de calcular
+                setTimeout(() => filterSales('today'), 50);
+            }
+            if (viewId === 'performance-view') {
+                setTimeout(() => updatePerformanceDashboard(), 50);
+            }
+        }
+
+        // Variável global para a instância do gráfico
+        let paymentChart = null;
+
+        let canceledOrderSound = new Audio('https://cdn.pixabay.com/audio/2022/11/21/audio_136661e554.mp3');
+        let lastOrders = [];
+        let newOrderSound = new Audio('https://cdn.pixabay.com/audio/2025/05/06/audio_2fd68b9a9a.mp3');
+        let soundEnabled = true;
+        let currentFilter = 'all'; // Filtro atual: 'all', 'delivery', 'pickup'
+        // O nome do restaurante será carregado dinamicamente
+        const RESTAURANT_NAME = "Pizzaria Sol Nascente";
+
+        // Trava para evitar que pedidos mudem de status sozinhos
+        let recentlyUpdatedOrders = new Map();
+
+        function renderOrderCard(order) {
+            const statusColors = {
+                'Novo': 'new-order', // A cor da borda é controlada pela classe .new-order
+                'Em Preparo': 'border-yellow-500', // Usando fallback, será sobrescrito pelo CSS var
+                'Finalizado': 'border-gray-400 opacity-50',
+                'Cancelado': 'border-red-400 opacity-50'
+            };
+            const statusColorClass = statusColors[order.status] || 'border-gray-300';
+            const isFinalizado = order.status === 'Finalizado';
+            const isDisabled = order.status === 'Cancelado';
+            const isCancelado = order.status === 'Cancelado';
+
+            const card = document.createElement('div');
+
+            // Checagem extra para garantir que nenhum pedido com o mesmo ID seja renderizado mais de uma vez
+            if (document.getElementById(`order-${order.id}`)) {
+                console.warn(`[Duplicação Bloqueada] Tentativa de renderizar o pedido #${order.order_id} que já existe no DOM.`);
+                // Retorna null para indicar que a renderização foi bloqueada.
+                return null;
+            }
+            // Checagem extra para garantir que nenhum pedido com o mesmo ID seja renderizado mais de uma vez
+            if (document.getElementById(`order-${order.id}`)) {
+                console.warn(`[Duplicação Bloqueada] Tentativa de renderizar o pedido #${order.id} que já existe no DOM.`);
+                // Retorna null para indicar que a renderização foi bloqueada.
+                return null;
+            }
+
+            card.className = `order-card bg-white p-4 rounded-lg shadow-md border-l-4 ${statusColorClass} transition-all duration-300`;
+        if (isCancelado) {
+                card.classList.add('not-draggable');
+                card.dataset.draggable = 'false';
+            }
+
+            card.id = `order-${order.id}`;
+            card.dataset.type = order.delivery_type; // Adiciona o tipo de pedido para filtragem
+
+            const deliveryTypes = {
+                'local': { icon: '🍽️', text: 'Consumir no Local' },
+                'pickup': { icon: '🥡', text: 'Retirar no Balcão' },
+                'delivery': { icon: '🛵', text: 'Delivery' },
+                'default': { icon: '📋', text: 'Padrão' }
+            };
+            const deliveryInfo = deliveryTypes[order.delivery_type] || deliveryTypes['default'];
+
+            card.innerHTML = `
+                <div class="flex justify-between items-start mb-2">
+                    <div>
+                        <h2 class="font-bold text-base text-gray-800">${order.customer_name || 'Cliente não informado'}</h2>
+                        <p class="text-xs text-gray-500">${new Date(order.created_at).toLocaleString('pt-BR')}</p>
+                    </div>
+                    <span class="text-xs font-mono bg-gray-200 text-gray-700 px-2 py-1 rounded-md">${order.order_id}</span>
+                </div>
+
+                <div class="my-3 py-3 border-t border-b border-gray-200 space-y-2">
+                    <div class="flex justify-between items-center text-sm">
+                        <span class="text-gray-600 flex items-center">${deliveryInfo.icon} <span class="ml-1.5">${deliveryInfo.text}</span></span>
+                        <span class="font-bold text-lg" style="color: var(--cor-primaria);">${formatCurrency(order.total)}</span>
+                    </div>
+                </div>
+
+                <div class="space-y-2 text-sm mb-4">
+                    <h4 class="font-semibold text-gray-700">Itens do Pedido:</h4>
+                    <div class="space-y-2">
+                            ${(() => {
+                                // Agora os itens são um objeto JSON
+                                try {
+                                    const items = Array.isArray(order.items) ? order.items : [];
+                                    return items.map(item => {
+                                        let itemHtml = `<div class="bg-gray-50 p-2 rounded-md text-gray-800"><strong>${item.quantity}x ${item.nome}</strong>`;
+                                        if (item.variationText) itemHtml += `<br>&nbsp;&nbsp;└ <span class="text-gray-600">Com: ${item.variationText.replace(/\n/g, ', ')}</span>`;
+                                        if (item.notes) itemHtml += `<br>&nbsp;&nbsp;└ <span class="text-blue-600">Obs: ${item.notes}</span>`;
+                                        itemHtml += `</div>`;
+                                        return itemHtml;
+                                    }).join('');
+                                } catch (e) {
+                                    return `<div class="bg-gray-50 p-2 rounded-md text-gray-800">Erro ao ler itens.</div>`;
+                                }
+                            })()}
+                    </div>
+                </div>
+
+                <!-- Botões de Ação -->
+                <div class="border-t pt-3 mt-3 flex flex-wrap gap-2 justify-end">
+                    ${(order.status === 'Novo') ? `
+                        <button onclick="cancelOrder('${order.id}')" class="status-btn text-xs text-white px-3 py-2 rounded" style="background-color: var(--cor-erro);" title="Cancelar este pedido">Cancelar Pedido</button>
+                    ` : ''}
+                    ${!isDisabled ? `<button onclick="generateAndPrintPDF(this)" class="status-btn text-xs bg-blue-600 text-white px-3 py-2 rounded hover:bg-blue-700">Imprimir Pedido</button>` : ''}
+                </div>
+            `;
+            card.dataset.order = JSON.stringify(order);
+            card.dataset.status = order.status;
+            return card;
+        }
+
+        function getColumnForStatus(status) {
+            const statusMap = {
+                'Novo': 'column-novo',
+                'Em Preparo': 'column-em-preparo',
+                'Finalizado': 'column-finalizado',
+                'Cancelado': 'column-cancelado'
+            };
+            const columnId = statusMap[status];
+            return columnId ? document.getElementById(columnId) : null;
+        }
+
+        function moveCardToColumn(card, newStatus) {
+            const targetColumn = getColumnForStatus(newStatus);
+            if (targetColumn) {
+                // Animação de saída
+                card.classList.add('moving');
+                card.style.opacity = '0';
+                card.style.transform = 'scale(0.95)';
+                
+                setTimeout(() => {
+                    targetColumn.prepend(card);
+                    // Animação de entrada
+                    card.style.opacity = '1';
+                    card.style.transform = 'scale(1)';
+                    setTimeout(() => card.classList.remove('moving'), 300);
+                    updateColumnCounts();
+                }, 300);
+            } else {
+                // Se for para um status sem coluna visível permanentemente, remove o card após um tempo
+                console.log(`[Remoção Agendada] Pedido ${card.id.replace('order-','')} movido para status temporário (${newStatus}). Removendo em 30s.`);
+                setTimeout(() => {
+                    card.remove();
+                    updateColumnCounts();
+                }, 30000); // Remove o card da tela após 30 segundos
+            }
+        }
+
+        async function changeStatus(orderId, newStatus, extraData = {}) {
+            const card = document.getElementById(`order-${orderId}`);
+            if (card) card.style.opacity = '0.5'; // Feedback visual imediato
+
+            // Extrai o ID legível do pedido (ex: YT6A3339) do dataset do card.
+            const orderData = JSON.parse(card.dataset.order);
+            const readableOrderId = orderData.order_id;
+
+            try {
+                // Atualiza o status diretamente no Supabase
+                const { data, error } = await supabase
+                    .from('pedidos')
+                    .update({ status: newStatus, ...extraData })
+                    .eq('id', orderId)
+                    .select(); // Necessário para retornar os dados atualizados
+
+                if (error) {
+                    console.error('Detalhes do erro:', error);
+                    throw error;
+                }
+
+                console.log(`[Supabase] Status do pedido ${readableOrderId} (${orderId}) atualizado para ${newStatus}.`);
+
+                // Se o pedido foi finalizado, notificar o cliente.
+                if (newStatus === 'Finalizado') {
+                    notifyCustomer(orderId);
+                } else if (newStatus === 'Em Preparo') {                    notifyPreparation(orderId);
+                }
+
+            } catch (error) {
+                console.error('Erro ao mudar status via Supabase:', error);
+                alert('Falha ao atualizar o status. Verifique o console e a conexão.');
+                if(card) card.style.opacity = '1';
+            }
+        }
+
+        async function cancelOrder(orderId) {
+            const card = document.getElementById(`order-${orderId}`);
+            const orderData = JSON.parse(card.dataset.order);
+
+            if (confirm(`Tem certeza que deseja cancelar o pedido #${orderData.order_id}?`)) {
+                console.log(`[Cancelamento] Usuário confirmou o cancelamento do pedido #${orderData.order_id}.`);
+                await changeStatus(orderId, 'Cancelado');
+
+                // Mover o card para a coluna de cancelados e agendar remoção
+                const canceledColumn = document.getElementById('column-cancelado');
+                if (canceledColumn) {
+                    canceledColumn.prepend(card);
+                    updateColumnCounts();
+                    setTimeout(() => card.remove(), 30000); // Remove após 30 segundos
+                }
+            }
+        }
+
+        function notifyCustomer(orderId) {
+            const card = document.getElementById(`order-${orderId}`);
+            if (!card) return;
+
+            const order = JSON.parse(card.dataset.order);
+            const customerName = order.customer_name;
+            const customerPhone = order.customer_phone ? String(order.customer_phone).replace(/\D/g, '') : '';
+
+            if (!customerPhone) {
+                console.warn(`Não é possível notificar o pedido #${order.order_id}: telefone não encontrado.`);
+                return;
+            }
+
+            const confirmation = confirm(`Deseja notificar ${customerName} no WhatsApp que o pedido #${order.order_id} está pronto?`);
+
+            if (confirmation) {
+                let message = `Olá, ${customerName}! 👋\n\nSeu pedido *#${order.order_id}* na ${RESTAURANT_NAME} está pronto! ✅`;
+                if (order.delivery_type === 'delivery') {
+                    message += `\n\nO motoboy já saiu para fazer a sua entrega 🛵. Bom apetite!`;
+                } else if (order.delivery_type === 'pickup') {
+                    message += `\n\nPode vir buscá-lo em nosso balcão.`;
+                }
+                const encodedMessage = encodeURIComponent(message).replace(/'/g, "%27").replace(/"/g, "%22");
+                const whatsappUrl = `https://wa.me/${customerPhone}?text=${encodedMessage}`;
+
+                window.open(whatsappUrl, '_blank');
+
+                // Recarrega a página após um segundo para garantir a atualização do painel.
+                setTimeout(() => {
+                    console.log('[Atualização] Recarregando a página após notificação de pedido pronto.');
+                    window.location.reload();
+                }, 1000);
+            }
+        }
+
+        function notifyPreparation(orderId) {
+            const card = document.getElementById(`order-${orderId}`);
+            if (!card) return;
+
+            const order = JSON.parse(card.dataset.order);
+            const customerName = order.customer_name;
+            const customerPhone = order.customer_phone ? String(order.customer_phone).replace(/\D/g, '') : '';
+
+            if (!customerPhone) {
+                console.warn(`Não é possível notificar o pedido ${order.order_id} sobre o preparo: telefone não encontrado.`);
+                return;
+            }
+
+            const confirmation = confirm(`Deseja notificar ${customerName} que o pedido foi aceito e está em preparo?`);
+
+            if (confirmation) {
+                const message = `Olá, ${customerName}! Seu pedido *#${order.order_id}* foi aceito na Pizzaria Sol Nascente e já estamos preparando. Logo mais ele estará pronto! 😉`;
+                const encodedMessage = encodeURIComponent(message).replace(/'/g, "%27").replace(/"/g, "%22");
+                const whatsappUrl = `https://wa.me/${customerPhone}?text=${encodedMessage}`;
+
+                window.open(whatsappUrl, '_blank');
+            }
+        }
+
+        async function generateAndPrintPDF(button) {
+            const card = button.closest('.order-card');
+            const order = JSON.parse(card.dataset.order);
+            
+            button.textContent = 'Gerando...';
+            button.disabled = true;
+
+            // Função para formatar o subtotal de cada item
+            function getItemSubtotal(item) {
+                // Tenta obter o preço do item, que pode ser um número ou string
+                const price = parseFloat(String(item.price || item.preco || 0).replace(',', '.'));
+                const quantity = parseInt(item.quantity || 1, 10);
+                return price * quantity;
+            }
+
+            let itemsHtml = '';
+            try {
+                // Itens agora são um objeto JSON
+                const items = Array.isArray(order.items) ? order.items : [];
+                items.forEach((item, index) => {
+                    const subtotal = getItemSubtotal(item);
+                    itemsHtml += `
+                        <div class="item">
+                            <div class="item-info"> 
+                                <span class="item-name">
+                                    <span class="item-qty">${item.quantity}x</span> ${item.nome}
+                                </span>
+                                <span class="price">${formatCurrency(subtotal)}</span>
+                            </div>
+                            ${item.variationText ? `<div class="item-details">✓ ${item.variationText.replace(/\n/g, '\n✓ ')}</div>` : ''}
+                            ${item.notes ? `<div class="item-details obs">⚠️ ${item.notes}</div>` : ''}
+                        </div>
+                    `;
+                });
+            } catch (e) {
+                // Fallback para o formato antigo, caso o JSON falhe
+                itemsHtml = `<div class="item"><div class="item-info"><span>${order.itens || 'Nenhum item informado'}</span></div></div>`;
+            }
+
+            const deliveryTypes = { 'local': 'Consumir no Local', 'pickup': 'Retirar no Balcão', 'delivery': 'Delivery', 'default': 'Padrão' };
+            const deliveryText = deliveryTypes[order.delivery_type] || 'Não informado';
+
+            const content = `
+                <div class="receipt">
+                    <div class="header">
+                        <div class="store-name">${RESTAURANT_NAME.toUpperCase()}</div>
+                        <div class="separator"></div>
+                        <div class="order-number">PEDIDO #${order.order_id}</div>
+                        <div class="order-date">${new Date(order.created_at).toLocaleString('pt-BR', { 
+                            day: '2-digit',
+                            month: '2-digit', 
+                            year: 'numeric', 
+                            hour: '2-digit', 
+                            minute: '2-digit' 
+                        })}</div>
+                        <div class="separator">═══════════════════════════════</div>
+                    </div>
+
+                    <div class="section">
+                        <div class="title">👤 DADOS DO CLIENTE</div>
+                        <div class="info-line"><span class="label">👤 Nome:</span> <span class="value">${order.customer_name || 'N/A'}</span></div>
+                        <div class="info-line"><span class="label">📞 Telefone:</span> <span class="value">${order.customer_phone || 'Não informado'}</span></div>
+                        <div class="info-line"><span class="label">📍 Tipo:</span> <span class="value delivery-type">${deliveryText}</span></div>
+                        ${(() => {
+                            if (order.delivery_type === 'delivery' && order.address) {
+                                const addressParts = order.address.split('|').map(p => p ? p.trim() : '');
+                                let street = '', number = '', complement = '';
+                                const neighborhood = addressParts[1] || '';
+                                const city = addressParts[2] || '';
+
+                                if (addressParts[0]) {
+                                    const firstPart = addressParts[0];
+                                    const streetAndNumberMatch = firstPart.match(/(.*?),\s*([^,-]+(?:-[^,]+)?)(?:,\s*(.*))?$/);
+                                    if (streetAndNumberMatch) {
+                                        street = (streetAndNumberMatch[1] || '').trim();
+                                        number = (streetAndNumberMatch[2] || '').trim();
+                                        complement = (streetAndNumberMatch[3] || '').trim();
+                                    } else {
+                                        street = firstPart; // Fallback
+                                    }
+                                }
+                                return `
+                                    <div class="info-line address">
+                                        <span class="label">🏠 Endereço:</span>
+                                        <span class="value">Rua: ${street}<br>Número: ${number}${complement ? `<br>Complemento: ${complement}` : ''}<br>Bairro: ${neighborhood}<br>Cidade: ${city}</span>
+                                    </div>`;
+                            } else if (order.delivery_type === 'local' && order.address) {
+                                return `<div class="info-line"><span class="label">🪑 Mesa/Comanda:</span> <span class="value">${order.address}</span></div>`;
+                            }
+                            return '';
+                        })()}
+                    </div>                    
+                    
+                    <div class="section">
+                        <div class="title">🛍️ ITENS DO PEDIDO</div>
+                        <div class="items-container">
+                            ${itemsHtml}
+                        </div>
+                    </div>
+
+                    ${order.notes ? `
+                    <div class="section observations">
+                        <div class="title">📝 OBSERVAÇÕES</div>
+                        <div class="obs-content">${order.notes}</div>
+                    </div>
+                    ` : ''}
+                    
+                    <div class="section totals">
+                        ${(() => {
+                            const subtotal = order.items.reduce((sum, item) => {
+                                const price = parseFloat(String(item.price || item.preco || 0).replace(',', '.'));
+                                const quantity = parseInt(item.quantity || 1, 10);
+                                return sum + (price * quantity);
+                            }, 0);
+
+                            const deliveryFee = order.delivery_type === 'delivery' ? (order.total - subtotal) : 0;
+
+                            return `
+                                <div class="total-line"><span class="label">Subtotal:</span> <span class="value">${formatCurrency(subtotal)}</span></div>
+                                ${deliveryFee > 0 ? `<div class="total-line"><span class="label">Taxa de Entrega:</span> <span class="value">${formatCurrency(deliveryFee)}</span></div>` : ''}
+                            `;
+                        })()}
+                        <div class="separator-thin"></div>
+                        <div class="total-line payment">
+                            <span class="label" style="text-transform: uppercase; font-weight: bold;">💳 Pagamento:</span>
+                            <span class="value">${formatPaymentMethod(order.payment_method)}</span>
+                        </div>
+                        <div class="separator-thin"></div>
+                        <div class="total-line grand-total">
+                            <span class="label">TOTAL A PAGAR:</span>
+                            <span class="value">${formatCurrency(order.total)}</span>
+                        </div>
+                        
+                    
+                    <div class="footer">
+                        <div>Obrigado pela preferência!</div>
+                        <div>Volte sempre! 😊</div>
+                    </div>
+                </div>
+            `;
+
+            // Cria um container temporário para calcular altura
+            const tempElement = document.createElement('div');
+            tempElement.innerHTML = content;
+            tempElement.style.position = 'absolute';
+            tempElement.style.left = '-9999px';
+            tempElement.style.width = '80mm';
+            tempElement.style.visibility = 'hidden';
+
+            // Adiciona estilos CSS para a impressão
+            const style = document.createElement('style');
+            style.innerHTML = `
+                * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Courier New', monospace; }
+                .receipt { 
+                    font-size: 11px; 
+                    line-height: 1.5; 
+                    color: #000; 
+                    padding: 5px; 
+                    width: 100%; 
+                    max-width: 80mm;
+                    background: #fff;
+                }
+                .header { 
+                    text-align: center; 
+                    margin-bottom: 10px; 
+                }
+                .store-name { 
+                    font-size: 16px; 
+                    font-weight: bold; 
+                    margin-bottom: 4px; 
+                }
+                .order-number { 
+                    font-size: 16px; 
+                    font-weight: bold; 
+                    margin: 8px 0;
+                    padding: 4px;
+                    background: #000;
+                    color: #fff;
+                }
+                .order-date { 
+                    font-size: 11px; 
+                    margin-top: 4px; 
+                }
+                .separator { 
+                    border-top: 1px dashed #000;
+                    margin: 8px 0;
+                }
+                .separator-thin { 
+                    border-top: 1px dotted #555;
+                    margin: 6px 0;
+                }
+                .section { 
+                    margin-bottom: 10px; 
+                }
+                .title { 
+                    font-weight: bold; 
+                    font-size: 13px;
+                    text-transform: uppercase; 
+                    text-align: center;
+                    margin-bottom: 8px; 
+                    padding-bottom: 3px;
+                    border-bottom: 1px solid #555;
+                }
+                .info-line { 
+                    display: inline-flex;
+                    justify-content: space-between;
+                    margin-bottom: 3px;
+                }
+                .info-line .label { 
+                    font-weight: bold; 
+                }
+                .info-line .value { 
+                    text-align: right; 
+                }
+                .info-line .value.delivery-type {
+                    
+                    
+                }                
+                .info-line.address {
+                    display: flex;
+                    flex-direction: column; /* Empilha o label e o valor */
+                }
+                .info-line.address .value {
+                    text-align: left;
+                    padding-left: 8px; /* Adiciona um recuo para alinhar o endereço */
+                    white-space: pre-line; /* Respeita as quebras de linha <br> */
+                }
+                .items-container {
+                    margin-top: 8px;
+                }
+                .item { 
+                    margin-bottom: 6px; 
+                    padding-bottom: 4px;
+                    border-bottom: 1px dotted #999;
+                }
+                .item:last-child {
+                    border-bottom: none;
+                }
+                .item-info { 
+                    display: flex; 
+                    justify-content: space-between;
+                    margin-bottom: 2px;
+                    gap: 8px;
+                }
+                .item-name {
+                    flex: 1;
+                    word-wrap: break-word;
+                    font-weight: bold;
+                }
+                .item-qty {
+                    font-weight: bold;
+                    margin-right: 4px;
+                }
+                .item-info .price { 
+                    font-weight: bold; 
+                    white-space: nowrap;
+                    min-width: 70px;
+                    text-align: right;
+                }
+                .item-details { 
+                    font-size: 11px; 
+                    padding-left: 15px; 
+                    color: #444; 
+                    line-height: 1.4;
+                    white-space: pre-line;
+                }
+                .item-details.obs { 
+                    color: #000;
+                    font-weight: bold;
+                    font-style: italic; 
+                    background: #f0f0f0;
+                    padding: 3px 6px;
+                    margin-top: 4px;
+                    border-left: 2px solid #555;
+                }
+                .observations {
+                    margin-top: 10px;
+                }
+                .obs-content {
+                    font-size: 11px;
+                    font-style: italic;
+                    padding: 5px;
+                    background: #f0f0f0;
+                    line-height: 1.4;
+                }
+                .totals {
+                    margin-top: 10px;
+                }
+                .total-line { 
+                    display: flex; 
+                    justify-content: space-between; 
+                    margin: 4px 0;
+                    font-size: 11px;
+                }
+                .total-line.payment {
+                    
+                }
+                .total-line.grand-total { 
+                    font-size: 18px; 
+                    font-weight: bold; 
+                    margin-top: 6px;
+                }
+                .total-line .label {
+                    text-transform: uppercase;
+                }
+                .total-line .value {
+                    font-weight: bold;
+                }
+                .footer { 
+                    text-align: center; 
+                    margin-top: 15px; 
+                    font-size: 11px;
+                    padding-top: 10px;
+                    border-top: 1px dashed #000;
+                }
+                .footer div {
+                    margin: 3px 0;
+                }
+            `;
+            tempElement.prepend(style);
+            document.body.appendChild(tempElement);
+            
+            // Aguarda um momento para o DOM renderizar
+            await new Promise(resolve => setTimeout(resolve, 100));
+            
+            // Calcula a altura necessária baseada no conteúdo
+            const contentHeight = tempElement.offsetHeight;
+            const heightInMm = Math.ceil((contentHeight * 0.264583) + 20); // Converte px para mm e adiciona margem
+            
+            console.log(`[PDF] Altura calculada: ${contentHeight}px = ${heightInMm}mm`);
+            
+            // Remove o elemento temporário
+            document.body.removeChild(tempElement);
+            
+            // Cria o elemento final para o PDF (sem adicionar ao DOM)
+            const element = document.createElement('div');
+            element.innerHTML = content;
+            const finalStyle = document.createElement('style');
+            finalStyle.innerHTML = style.innerHTML;
+            element.prepend(finalStyle);
+
+            const options = {
+                margin: [5, 5, 5, 5],
+                filename: `pedido-${order.order_id}.pdf`,
+                image: { type: 'jpeg', quality: 0.95 },
+                html2canvas: { 
+                    scale: 2,
+                    useCORS: true,
+                    letterRendering: true,
+                    logging: false
+                },
+                jsPDF: { 
+                    unit: 'mm', 
+                    format: [80, Math.max(heightInMm, 100)], // Mínimo de 100mm
+                    orientation: 'portrait',
+                    compress: true
+                },
+                pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+            };
+
+            try {
+                const pdfBlob = await html2pdf().from(element).set(options).output('blob');
+                const pdfUrl = URL.createObjectURL(pdfBlob);
+
+                const printWindow = window.open(pdfUrl, '_blank');
+                if (printWindow) {
+                    printWindow.onload = function() {
+                        printWindow.print();
+                    };
+                    showToast('PDF gerado com sucesso!', 'success', 3000);
+                } else {
+                    showToast('Por favor, habilite pop-ups para visualizar o PDF.', 'warning', 5000);
+                }
+            } catch (error) {
+                console.error("Erro ao gerar PDF:", error);
+                showToast('Erro ao gerar PDF. Tente novamente.', 'error', 5000);
+            } finally {
+                button.textContent = 'Imprimir Pedido';
+                button.disabled = false;
+            }
+        }
+
+        /**
+         * Formata um número como moeda (BRL).
+         * @param {number} value - O valor a ser formatado.
+         * @returns {string} - O valor formatado como R$.
+         */
+        function formatCurrency(value) {
+            if (typeof value !== 'number') {
+                value = parseFloat(value) || 0;
+            }
+            return value.toLocaleString('pt-BR', {
+                style: 'currency',
+                currency: 'BRL'
+            });
+        }
+
+        /**
+         * Atualiza o dashboard de vendas com os dados dos pedidos.
+         * @param {Array<Object>} orders - A lista completa de pedidos.
+         */
+        function updateDashboard(orders) {
+            const today = new Date();
+            const currentDay = today.getDate();
+            const currentMonth = today.getMonth();
+            const currentYear = today.getFullYear();
+
+            let salesToday = 0;
+            let salesMonth = 0;
+
+            orders.forEach(order => {
+                try {
+                    const orderDate = new Date(order.created_at);
+                    const orderTotal = parseFloat(String(order.total).replace(/[^0-9,]/g, '').replace(',', '.')) || 0;
+
+                    if (isNaN(orderDate.getTime())) return; // Pula se a data for inválida
+
+                    // Verifica se o pedido é do mês e ano correntes
+                    if (orderDate.getMonth() === currentMonth && orderDate.getFullYear() === currentYear) {
+                        if (order.status !== 'Cancelado') salesMonth += orderTotal;
+
+                        // Verifica se o pedido também é do dia corrente
+                        if (orderDate.getDate() === currentDay) {
+                            if (order.status !== 'Cancelado') salesToday += orderTotal;
+                        }
+                    }
+                } catch (e) {
+                    // Ignora erros de parsing de um pedido específico
+                }
+            });
+
+            const salesTodayEl = document.getElementById('sales-today');
+            const salesMonthEl = document.getElementById('sales-month');
+
+            if (salesTodayEl) salesTodayEl.textContent = formatCurrency(salesToday);
+            if (salesMonthEl) salesMonthEl.textContent = formatCurrency(salesMonth);
+        }
+
+        function deactivatePresetButtons() {
+            document.querySelectorAll('.finance-filter-btn[data-period]').forEach(btn => {
+                if(btn.dataset.period !== 'custom')
+                    btn.classList.remove('active');
+            });
+        }
+        
+        /**
+         * Limpa os filtros de data e volta para "Hoje"
+         */
+        function clearDateFilters() {
+            document.getElementById('start-date').value = '';
+            document.getElementById('end-date').value = '';
+            filterSales('today');
+            showToast('Filtros limpos. Exibindo dados de hoje.', 'info', 3000);
+        }
+
+        /**
+         * Formata a chave do método de pagamento para um texto amigável com emoji.
+         * @param {string} methodKey - A chave do método de pagamento (ex: 'cartao-credito').
+         * @returns {string} - O nome formatado (ex: '💳 Cartão de Crédito').
+         */
+        function formatPaymentMethod(methodKey) {
+            if (!methodKey) return 'Não informado';
+
+            const paymentMap = {
+                'dinheiro': '💵 Dinheiro',
+                'pix': '📱 Pix',
+                'cartao-credito': '💳 Cartão de Crédito',
+                'cartao-debito': '💳 Cartão de Débito'
+            };
+
+            return paymentMap[methodKey] || methodKey
+                .split('-')
+                .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+                .join(' ');
+        }
+
+
+        /**
+         * Filtra e exibe os dados de vendas para um período específico.
+         * @param {string} period - O período a ser filtrado ('today', 'yesterday', 'last7days', 'this_month').
+         */
+        async function filterSales(period) {
+            console.log(`[Financeiro] Filtrando vendas para o período: ${period}`);
+
+            // Atualiza o botão ativo
+            document.querySelectorAll('.finance-filter-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.period === period);
+            });
+
+            if (period !== 'custom') {
+                // Limpa os campos de data customizada se um preset for clicado
+                document.getElementById('start-date').value = '';
+                document.getElementById('end-date').value = '';
+            }
+
+            let startDate, endDate;
+
+            const periodHandlers = {
+                today: () => {
+                    const now = new Date();
+                    return [new Date(now.setHours(0, 0, 0, 0)), new Date(now.setHours(23, 59, 59, 999))];
+                },
+                yesterday: () => {
+                    const now = new Date();
+                    const yesterday = new Date(now.setDate(now.getDate() - 1));
+                    return [new Date(yesterday.setHours(0, 0, 0, 0)), new Date(yesterday.setHours(23, 59, 59, 999))];
+                },
+                last7days: () => {
+                    const now = new Date();
+                    return [new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6, 0, 0, 0), new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)];
+                },
+                last30days: () => {
+                    const now = new Date();
+                    return [new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29, 0, 0, 0), new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)];
+                },
+                this_week: () => {
+                    const now = new Date();
+                    const dayOfWeek = now.getDay(); // 0 = Domingo
+                    const startOfWeek = new Date(now);
+                    startOfWeek.setDate(now.getDate() - dayOfWeek); // Volta para domingo
+                    startOfWeek.setHours(0, 0, 0, 0);
+                    const endOfWeek = new Date(now);
+                    endOfWeek.setHours(23, 59, 59, 999);
+                    return [startOfWeek, endOfWeek];
+                },
+                last_week: () => {
+                    const now = new Date();
+                    const dayOfWeek = now.getDay();
+                    const startOfLastWeek = new Date(now);
+                    startOfLastWeek.setDate(now.getDate() - dayOfWeek - 7);
+                    startOfLastWeek.setHours(0, 0, 0, 0);
+                    const endOfLastWeek = new Date(startOfLastWeek);
+                    endOfLastWeek.setDate(startOfLastWeek.getDate() + 6);
+                    endOfLastWeek.setHours(23, 59, 59, 999);
+                    return [startOfLastWeek, endOfLastWeek];
+                },
+                this_month: () => {
+                    const now = new Date();
+                    return [new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0), new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59)];
+                },
+                last_month: () => {
+                    const now = new Date();
+                    const lastMonth = now.getMonth() - 1;
+                    const year = lastMonth < 0 ? now.getFullYear() - 1 : now.getFullYear();
+                    const month = lastMonth < 0 ? 11 : lastMonth;
+                    return [new Date(year, month, 1, 0, 0, 0), new Date(year, month + 1, 0, 23, 59, 59)];
+                },
+                this_year: () => {
+                    const now = new Date();
+                    return [new Date(now.getFullYear(), 0, 1, 0, 0, 0), new Date(now.getFullYear(), 11, 31, 23, 59, 59)];
+                },
+                custom: () => {
+                    const startValue = document.getElementById('start-date').value;
+                    const endValue = document.getElementById('end-date').value;
+                    if (!startValue || !endValue) {
+                        showToast('Por favor, selecione a data de início e de fim.', 'warning');
+                        return [null, null];
+                    }
+                    let startDate = new Date(startValue);
+                    startDate.setHours(0, 0, 0, 0);
+                    let endDate = new Date(endValue);
+                    endDate.setHours(23, 59, 59, 999);
+                    
+                    if (startDate > endDate) {
+                        showToast('A data inicial não pode ser maior que a data final.', 'error');
+                        return [null, null];
+                    }
+                    
+                    deactivatePresetButtons();
+                    return [startDate, endDate];
+                }
+            };
+
+            const handler = periodHandlers[period];
+            if (handler) {
+                [startDate, endDate] = handler();
+            }
+
+            if (!startDate || !endDate) return; // Para a execução se as datas forem inválidas
+            
+            console.log(`[Financeiro] Período de busca: ${startDate.toISOString()} a ${endDate.toISOString()}`);
+
+            try {
+                const { data: orders, error } = await supabase
+                    .from('pedidos')
+                    .select('order_id, customer_name, total, payment_method, created_at, status')
+                    .gte('created_at', startDate.toISOString())
+                    .lt('created_at', endDate.toISOString())
+                    .eq('status', 'Finalizado'); // Considera apenas pedidos finalizados
+
+                if (error) {
+                    throw error;
+                }
+
+                // Armazena os pedidos filtrados para a função de exportação
+                currentFinanceOrders = orders;
+
+                console.log(`[Financeiro] ${orders.length} pedidos finalizados encontrados no período.`);
+
+                const totalSales = orders.reduce((sum, order) => sum + (order.total || 0), 0);
+                const totalOrdersCount = orders.length;
+
+                // Processa dados para o gráfico de pizza
+                const salesByPayment = orders.reduce((acc, order) => {
+                    const method = order.payment_method || 'nao-informado';
+                    if (!acc[method]) {
+                        acc[method] = 0;
+                    }
+                    acc[method] += order.total || 0;
+                    return acc;
+                }, {});
+
+                // Atualiza os cards
+                const salesLabel = document.getElementById('sales-period-label');
+                const salesTotal = document.getElementById('sales-period-total');
+                const ordersLabel = document.getElementById('orders-period-label');
+                const ordersCount = document.getElementById('orders-period-count');
+
+                const periodLabels = {
+                    'today': 'Vendas de Hoje',
+                    'yesterday': 'Vendas de Ontem',
+                    'last7days': 'Vendas (Últimos 7 dias)',
+                    'last30days': 'Vendas (Últimos 30 dias)',
+                    'this_week': 'Vendas (Esta Semana)',
+                    'last_week': 'Vendas (Semana Passada)',
+                    'this_month': 'Vendas (Este Mês)',
+                    'last_month': 'Vendas (Mês Passado)',
+                    'this_year': 'Vendas (Este Ano)',
+                    'custom': 'Vendas no Período'
+                };
+                
+                // Atualiza informação do período no topo
+                const periodInfo = document.getElementById('period-info');
+                if (periodInfo) {
+                    const startStr = startDate.toLocaleDateString('pt-BR');
+                    const endStr = endDate.toLocaleDateString('pt-BR');
+                    periodInfo.textContent = `${startStr} - ${endStr}`;
+                }
+
+                if (salesLabel) salesLabel.textContent = periodLabels[period] || 'Vendas no Período';
+                if (salesTotal) salesTotal.textContent = formatCurrency(totalSales);
+                if (ordersLabel) ordersLabel.textContent = 'Pedidos no Período';
+                if (ordersCount) ordersCount.textContent = totalOrdersCount;
+
+                // Calcula e atualiza métricas adicionais
+                const averageTicket = totalOrdersCount > 0 ? totalSales / totalOrdersCount : 0;
+                const uniqueCustomers = new Set(orders.map(o => o.customer_name)).size;
+                
+                document.getElementById('average-ticket').textContent = formatCurrency(averageTicket);
+                document.getElementById('unique-customers').textContent = uniqueCustomers;
+
+                // Renderiza a tabela de detalhes
+                renderFinanceTable(orders);
+
+                // Renderiza o gráfico de pizza
+                renderPaymentMethodChart(salesByPayment);
+                
+                // Renderiza análise de clientes (CRM)
+                await renderCRMAnalysis(startDate, endDate);
+
+            } catch (err) {
+                console.error('[Financeiro] Erro ao buscar dados de vendas:', err);
+                showToast('Não foi possível carregar os dados financeiros.', 'error');
+            }
+        }
+        
+        /**
+         * Renderiza a análise de clientes (CRM)
+         */
+        async function renderCRMAnalysis(startDate, endDate) {
+            try {
+                const { data: orders, error } = await supabase
+                    .from('pedidos')
+                    .select('customer_name, customer_phone, total, created_at')
+                    .gte('created_at', startDate.toISOString())
+                    .lt('created_at', endDate.toISOString())
+                    .eq('status', 'Finalizado');
+
+                if (error) throw error;
+
+                // Agrupa pedidos por cliente
+                const customerData = {};
+                orders.forEach(order => {
+                    const name = order.customer_name || 'Cliente não informado';
+                    if (!customerData[name]) {
+                        customerData[name] = {
+                            name: name,
+                            phone: order.customer_phone || 'Não informado',
+                            orders: 0,
+                            totalSpent: 0,
+                            lastOrder: order.created_at
+                        };
+                    }
+                    customerData[name].orders++;
+                    customerData[name].totalSpent += order.total || 0;
+                    if (new Date(order.created_at) > new Date(customerData[name].lastOrder)) {
+                        customerData[name].lastOrder = order.created_at;
+                    }
+                });
+
+                // Converte para array e ordena por total gasto
+                const customersArray = Object.values(customerData)
+                    .map(customer => ({
+                        ...customer,
+                        averageTicket: customer.totalSpent / customer.orders
+                    }))
+                    .sort((a, b) => b.totalSpent - a.totalSpent)
+                    .slice(0, 20); // Top 20 clientes
+
+                // Renderiza a tabela
+                const tableBody = document.getElementById('crm-table-body');
+                tableBody.innerHTML = '';
+
+                if (customersArray.length === 0) {
+                    tableBody.innerHTML = `
+                        <tr>
+                            <td colspan="8" class="px-6 py-8 text-center text-gray-500">
+                                Nenhum cliente encontrado neste período.
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+
+                customersArray.forEach((customer, index) => {
+                    const row = document.createElement('tr');
+                    row.className = 'hover:bg-gray-50 transition-colors';
+                    
+                    // Badge de ranking
+                    let rankBadge = '';
+                    if (index === 0) rankBadge = '🥇';
+                    else if (index === 1) rankBadge = '🥈';
+                    else if (index === 2) rankBadge = '🥉';
+                    else rankBadge = `${index + 1}º`;
+
+                    const phoneFormatted = customer.phone.replace(/\D/g, '');
+                    const lastOrderDate = new Date(customer.lastOrder).toLocaleDateString('pt-BR');
+                    
+                    row.innerHTML = `
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-gray-900">${rankBadge}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${customer.name}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${customer.phone}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                            <span class="px-2 py-1 bg-blue-100 text-blue-800 rounded-full font-semibold">${customer.orders}</span>
+                        </td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-green-700">${formatCurrency(customer.totalSpent)}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${formatCurrency(customer.averageTicket)}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${lastOrderDate}</td>
+                        <td class="px-6 py-4 whitespace-nowrap text-sm">
+                            <a href="https://wa.me/${phoneFormatted}?text=${encodeURIComponent(`Olá ${customer.name}! 👋`)}" 
+                               target="_blank" 
+                               class="text-green-600 hover:text-green-800 font-medium flex items-center gap-1"
+                               title="Enviar mensagem no WhatsApp">
+                                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.885 3.488"/></svg>
+                                WhatsApp
+                            </a>
+                        </td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+
+                // Armazena dados para exportação
+                window.currentCRMData = customersArray;
+
+            } catch (err) {
+                console.error('[CRM] Erro ao buscar dados de clientes:', err);
+            }
+        }
+        
+        /**
+         * Exporta dados de clientes para CSV
+         */
+        function exportCustomersToCSV() {
+            if (!window.currentCRMData || window.currentCRMData.length === 0) {
+                showToast('Nenhum dado de cliente para exportar.', 'warning');
+                return;
+            }
+
+            const headers = [
+                "Ranking",
+                "Nome do Cliente",
+                "Telefone",
+                "Total de Pedidos",
+                "Total Gasto",
+                "Ticket Médio",
+                "Último Pedido"
+            ];
+
+            const csvRows = [
+                headers.join(';'),
+                ...window.currentCRMData.map((customer, index) => {
+                    const row = [
+                        index + 1,
+                        `"${customer.name.replace(/"/g, '""')}"`,
+                        customer.phone,
+                        customer.orders,
+                        String(customer.totalSpent.toFixed(2)).replace('.', ','),
+                        String(customer.averageTicket.toFixed(2)).replace('.', ','),
+                        new Date(customer.lastOrder).toLocaleDateString('pt-BR')
+                    ];
+                    return row.join(';');
+                })
+            ];
+
+            const csvContent = "data:text/csv;charset=utf-8," + '\uFEFF' + csvRows.join('\n');
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+
+            const today = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
+            link.setAttribute("download", `clientes-top-${today}.csv`);
+            
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            showToast('Lista de clientes exportada com sucesso!', 'success');
+        }
+
+        /**
+         * Renderiza o gráfico de pizza com as vendas por forma de pagamento.
+         * @param {Object} salesData - Objeto com vendas agrupadas por método de pagamento.
+         */
+        function renderPaymentMethodChart(salesData) {
+            const ctx = document.getElementById('payment-chart').getContext('2d');
+
+            // Destrói o gráfico anterior se ele existir
+            if (paymentChart) {
+                paymentChart.destroy();
+            }
+
+            const labels = Object.keys(salesData).map(method => formatPaymentMethod(method));
+            const data = Object.values(salesData);
+
+            paymentChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: labels.length > 0 ? labels : ['Nenhum dado'],
+                    datasets: [{
+                        label: 'Vendas por Pagamento',
+                        data: data,
+                        backgroundColor: [
+                            '#10b981', // Verde
+                            '#3b82f6', // Azul
+                            '#f59e0b', // Amarelo
+                            '#8b5cf6', // Roxo
+                            '#ec4899', // Rosa
+                            '#6b7280'  // Cinza
+                        ],
+                        borderColor: data.length > 0 ? '#ffffff' : 'transparent',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom' },
+                        tooltip: { callbacks: { label: (context) => `${context.label}: ${formatCurrency(context.raw)}` } }
+                    }
+                }
+            });
+        }
+
+        /**
+         * Renderiza a tabela de detalhes financeiros com os pedidos do período.
+         * @param {Array<Object>} orders - A lista de pedidos a ser exibida.
+         */
+        function renderFinanceTable(orders) {
+            const tableBody = document.getElementById('finance-table-body');
+            const totalOrdersEl = document.getElementById('finance-total-orders');
+            const totalValueEl = document.getElementById('finance-total-value');
+
+            if (!tableBody) return;
+
+            tableBody.innerHTML = ''; // Limpa a tabela
+
+            if (orders.length === 0) {
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="px-4 py-6 text-center text-gray-500">Nenhum pedido finalizado neste período.</td>
+                    </tr>
+                `;
+                if (totalOrdersEl) totalOrdersEl.textContent = '0';
+                if (totalValueEl) totalValueEl.textContent = formatCurrency(0);
+                return;
+            }
+
+            // Calcula e atualiza os totais no rodapé
+            const totalOrdersCount = orders.length;
+            const totalOrderValue = orders.reduce((sum, order) => sum + (order.total || 0), 0);
+
+            if (totalOrdersEl) totalOrdersEl.textContent = totalOrdersCount;
+            if (totalValueEl) totalValueEl.textContent = formatCurrency(totalOrderValue);
+
+
+            orders.forEach(order => {
+                const row = document.createElement('tr');
+                row.className = 'hover:bg-gray-50';
+                row.innerHTML = `
+                    <td class="px-4 py-3 whitespace-nowrap text-sm font-mono text-gray-600">${order.order_id}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">${order.customer_name}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-sm font-semibold text-green-700">${formatCurrency(order.total)}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-600">${formatPaymentMethod(order.payment_method)}</td>
+                    <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">${new Date(order.created_at).toLocaleString('pt-BR')}</td>
+                `;
+                tableBody.appendChild(row);
+            });
+        }
+
+        // --- INÍCIO: Lógica para Exportar CSV ---
+
+        let currentFinanceOrders = []; // Armazena os pedidos filtrados para exportação
+
+        /**
+         * Exporta os dados financeiros atualmente exibidos para um arquivo CSV.
+         */
+        function exportFinanceToCSV() {
+            if (currentFinanceOrders.length === 0) {
+                showToast('Não há dados para exportar. Filtre um período primeiro.', 'warning');
+                return;
+            }
+
+            const headers = [
+                "ID Pedido",
+                "Cliente",
+                "Valor Total",
+                "Forma de Pagamento",
+                "Data do Pedido"
+            ];
+
+            // Converte os dados para o formato CSV
+            const csvRows = [
+                headers.join(';'), // Usa ponto e vírgula para compatibilidade com Excel em português
+                ...currentFinanceOrders.map(order => {
+                    const row = [
+                        order.order_id,
+                        `"${order.customer_name.replace(/"/g, '""')}"`, // Trata aspas no nome
+                        String(order.total).replace('.', ','), // Formato de moeda para CSV
+                        formatPaymentMethod(order.payment_method),
+                        new Date(order.created_at).toLocaleString('pt-BR')
+                    ];
+                    return row.join(';');
+                })
+            ];
+
+            const csvContent = "data:text/csv;charset=utf-8," + '\uFEFF' + csvRows.join('\n');
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+
+            const today = new Date().toLocaleDateString('pt-BR').replace(/\//g, '-');
+            link.setAttribute("download", `relatorio-financeiro-${today}.csv`);
+            
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            showToast('Relatório exportado com sucesso!', 'success');
+        }
+
+        /**
+         * ===================================================================
+         * FUNÇÕES DO PAINEL DE DESEMPENHO
+         * ===================================================================
+         */
+
+        async function updatePerformanceDashboard() {
+            console.log('[Desempenho] Atualizando dashboard...');
+
+            const today = new Date();
+            const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate()).toISOString();
+            const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).toISOString();
+
+            try {
+                const { data: orders, error } = await supabase
+                    .from('pedidos')
+                    .select('created_at, status, updated_at')
+                    .gte('created_at', startOfDay)
+                    .lt('created_at', endOfDay);
+
+                if (error) throw error;
+
+                console.log(`[Desempenho] ${orders.length} pedidos encontrados para hoje.`);
+
+                // 1. Calcular tempo médio de preparo
+                const completedOrders = orders.filter(o => o.status === 'Finalizado');
+                let totalPrepTime = 0;
+                completedOrders.forEach(order => {
+                    const startTime = new Date(order.created_at);
+                    const endTime = new Date(order.updated_at);
+                    totalPrepTime += (endTime - startTime);
+                });
+                const avgPrepTime = completedOrders.length > 0 ? totalPrepTime / completedOrders.length : 0;
+                const avgMinutes = Math.floor(avgPrepTime / 60000);
+                const avgSeconds = Math.floor((avgPrepTime % 60000) / 1000);
+                document.getElementById('avg-prep-time').textContent = `${String(avgMinutes).padStart(2, '0')}:${String(avgSeconds).padStart(2, '0')}`;
+
+                // 2. Total de pedidos hoje
+                document.getElementById('total-orders-today').textContent = orders.length;
+
+                // 3. Calcular pedidos por hora e horário de pico
+                const ordersByHour = Array(24).fill(0);
+                orders.forEach(order => {
+                    const hour = new Date(order.created_at).getHours();
+                    ordersByHour[hour]++;
+                });
+
+                let peakHour = -1;
+                let maxOrders = 0;
+                ordersByHour.forEach((count, hour) => {
+                    if (count > maxOrders) {
+                        maxOrders = count;
+                        peakHour = hour;
+                    }
+                });
+                document.getElementById('peak-hour').textContent = peakHour !== -1 ? `${String(peakHour).padStart(2, '0')}:00` : '--:--';
+
+                // 4. Renderizar gráfico de pedidos por hora
+                renderOrdersByHourChart(ordersByHour);
+
+            } catch (err) {
+                console.error('[Desempenho] Erro ao buscar dados:', err);
+                alert('Não foi possível carregar os dados de desempenho.');
+            }
+        }
+
+        function renderOrdersByHourChart(data) {
+            const ctx = document.getElementById('orders-by-hour-chart').getContext('2d');
+            if (ordersByHourChart) {
+                ordersByHourChart.destroy();
+            }
+
+            ordersByHourChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: Array.from({ length: 24 }, (_, i) => `${i}:00`),
+                    datasets: [{
+                        label: 'Nº de Pedidos',
+                        data: data,
+                        backgroundColor: 'rgba(96, 165, 250, 0.6)',
+                        borderColor: 'rgba(59, 130, 246, 1)',
+                        borderWidth: 1,
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, ticks: { stepSize: 1 } }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        function updateColumnCounts() {
+            const columns = [
+                { id: 'column-novo', counterId: 'count-novo' },
+                { id: 'column-em-preparo', counterId: 'count-em-preparo' },
+                { id: 'column-pronto', counterId: 'count-pronto' },
+                { id: 'column-finalizado', counterId: 'count-finalizado' },
+                { id: 'column-cancelado', counterId: 'count-cancelado' }
+            ];
+
+            columns.forEach(col => {
+                const columnEl = document.getElementById(col.id);
+                const counterEl = document.getElementById(col.counterId);
+                if (columnEl && counterEl) {
+                    // Conta apenas os cards visíveis
+                    const visibleCards = Array.from(columnEl.children).filter(
+                        card => card.style.display !== 'none'
+                    ).length;
+                    counterEl.textContent = visibleCards;
+                }
+            });
+        }
+
+        function applyFilter() {
+            const searchQuery = document.getElementById('search-orders').value.toLowerCase().trim();
+            const cards = document.querySelectorAll('.order-card');
+
+            cards.forEach(card => {
+                const orderType = card.dataset.type;
+                const orderData = JSON.parse(card.dataset.order);
+                const orderId = orderData.order_id.toLowerCase();
+                const customerName = (orderData.customer_name || '').toLowerCase();
+
+                const matchesFilter = currentFilter === 'all' || currentFilter === orderType;
+                const matchesSearch = searchQuery === '' || orderId.includes(searchQuery) || customerName.includes(searchQuery);
+
+                if (matchesFilter && matchesSearch) {
+                    card.style.display = 'block';
+                } else {
+                    card.style.display = 'none';
+                }
+            });
+
+            // Atualiza as contagens após aplicar o filtro e a busca
+            updateColumnCounts();
+        }
+
+        function setupFilters() {
+            const filterButtons = document.querySelectorAll('#order-filters .filter-btn');
+            filterButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    // Remove a classe 'active' de todos os botões
+                    filterButtons.forEach(btn => btn.classList.remove('active'));
+                    // Adiciona a classe 'active' ao botão clicado
+                    button.classList.add('active');
+
+                    // Define o filtro atual e aplica
+                    currentFilter = button.dataset.filter;
+                    console.log(`[Filtro] Aplicando filtro: ${currentFilter}`);
+                    applyFilter();
+                });
+            });
+
+            // Configura os filtros mobile também
+            const mobileFilterButtons = document.querySelectorAll('#order-filters-mobile .filter-btn');
+            mobileFilterButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    mobileFilterButtons.forEach(btn => btn.classList.remove('active'));
+                    button.classList.add('active');
+
+                    currentFilter = button.dataset.filter;
+                    console.log(`[Filtro Mobile] Aplicando filtro: ${currentFilter}`);
+                    applyFilter();
+                });
+            });
+        }
+
+        function initializeKanban() {
+            const columns = ['column-novo', 'column-em-preparo', 'column-finalizado'];
+            columns.forEach(columnId => {
+                const columnEl = document.getElementById(columnId);
+                if (columnEl) {
+                    new Sortable(columnEl, {
+                        group: 'kanban', // Permite mover entre colunas com o mesmo grupo
+                        animation: 150,
+                        ghostClass: 'sortable-ghost',
+                        filter: '.not-draggable', // Ignora cards com esta classe
+                        onEnd: function (evt) {
+                            const itemEl = evt.item; // O card que foi movido
+                            const toColumn = evt.to;   // A coluna de destino
+
+                            const orderId = itemEl.id.replace('order-', '');
+                            let newStatus = '';
+
+                            if (toColumn.id === 'column-novo') {
+                                newStatus = 'Novo';
+                            } else if (toColumn.id === 'column-em-preparo') {
+                                newStatus = 'Em Preparo';
+                            } else if (toColumn.id === 'column-finalizado') {
+                                newStatus = 'Finalizado';
+                            }
+
+                            // Se o status realmente mudou, chama a função para atualizar
+                            if (newStatus && itemEl.dataset.status !== newStatus) {
+                                console.log(`Pedido ${orderId} movido para ${newStatus}`);
+                                changeStatus(orderId, newStatus);
+
+                                // Adiciona o pedido ao mapa de atualizados recentemente para evitar conflitos
+                                recentlyUpdatedOrders.set(orderId, Date.now());
+                                setTimeout(() => {
+                                    recentlyUpdatedOrders.delete(orderId);
+                                }, 10000); // Bloqueia atualizações por 10 segundos
+                            }
+                        }
+                    });
+                }
+            });
+        }
+
+        // Função para carregar os pedidos iniciais do Supabase
+        async function fetchInitialOrders() {
+            const statusIndicator = document.getElementById('status-indicator');
+            statusIndicator.textContent = 'Conectando...';
+            statusIndicator.style.color = '#6b7280';
+
+            const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+            const { data: orders, error } = await supabase
+                .from('pedidos')
+                .select('*')
+                // Busca pedidos ativos OU pedidos finalizados/cancelados nas últimas 24h
+                .or(`status.in.("Novo","Em Preparo"),and(status.in.("Finalizado","Cancelado"),created_at.gte.${twentyFourHoursAgo})`)
+                .order('created_at', { ascending: false }); // Pedidos mais novos primeiro
+
+            if (error) {
+                console.error('Erro ao buscar pedidos iniciais:', error);
+                statusIndicator.textContent = 'Erro de conexão!';
+                statusIndicator.style.color = '#ef4444';
+                return;
+            }
+
+            console.log(`[Conexão] ${orders.length} pedidos ativos carregados.`);
+            orders.forEach(order => {
+                const card = renderOrderCard(order);
+                if (card) {
+                    const targetColumn = getColumnForStatus(order.status);
+                    if (targetColumn) targetColumn.append(card);
+                }
+            });
+            updateColumnCounts();
+            updateDashboard(orders);
+            statusIndicator.textContent = 'Conectado em tempo real';
+            statusIndicator.style.color = '#10b981';
+        }
+
+        // Função para ouvir as mudanças em tempo real
+        function subscribeToChanges() {
+            const channel = supabase.channel('pedidos-changes');
+
+            channel
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos' }, payload => {
+                    console.log('[Real-Time] Mudança recebida:', payload);
+
+                    if (payload.eventType === 'INSERT') {
+                        const newOrder = payload.new;
+                        const card = renderOrderCard(newOrder);
+                        if (card) {
+                            const targetColumn = getColumnForStatus(newOrder.status);
+                            if (targetColumn) targetColumn.prepend(card);
+                            if (soundEnabled) newOrderSound.play().catch(e => console.log("Autoplay bloqueado."));
+                        }
+                    } else if (payload.eventType === 'UPDATE') {
+                        const updatedOrder = payload.new;
+                        const card = document.getElementById(`order-${updatedOrder.id}`);
+                        
+                        if (card) {
+                            const oldStatus = card.dataset.status;
+                            if (oldStatus !== updatedOrder.status) {
+                                console.log(`[Real-Time] Status do pedido #${updatedOrder.order_id} mudou de '${oldStatus}' para '${updatedOrder.status}'. Movendo card.`);
+                                
+                                // Remove o card antigo da coluna atual
+                                card.remove();
+                                
+                                // Renderiza o novo card com o status atualizado e o insere na coluna correta
+                                const newCard = renderOrderCard(updatedOrder);
+                                if (newCard) { // Verifica se a renderização não foi bloqueada
+                                    const targetColumn = getColumnForStatus(updatedOrder.status);
+                                    if (targetColumn) {
+                                    // Se o pedido foi cancelado, mostrar um toast
+                                    if (updatedOrder.status === 'Cancelado') {
+                                        showToast(`Pedido #${updatedOrder.order_id} foi cancelado pelo cliente!`, 'warning', 10000);
+                                        if (soundEnabled) canceledOrderSound.play().catch(e => console.log("Autoplay do som de cancelamento bloqueado."));
+                                    }
+                                    targetColumn.prepend(newCard);
+                                }
+                                }
+                            }
+                        }
+                    }
+                    updateColumnCounts();
+                })
+                .subscribe();
+            
+            console.log('[Real-Time] Assinatura de mudanças na tabela "pedidos" ativada.');
+        }
+
+        /**
+         * Verifica periodicamente os pedidos na coluna "Novos" para destacar os que estão atrasados.
+         */
+        function checkOverdueOrders() {
+            const OVERDUE_THRESHOLD = 10 * 60 * 1000; // 10 minutos em milissegundos
+            console.log('[Timer] Verificando pedidos atrasados...');
+            const newOrdersColumn = document.getElementById('column-novo');
+            if (!newOrdersColumn) return;
+
+            const orderCards = newOrdersColumn.querySelectorAll('.order-card');
+            const now = new Date();
+
+            orderCards.forEach(card => {
+                try {
+                    const orderData = JSON.parse(card.dataset.order);
+                    const createdAt = new Date(orderData.created_at);
+                    const age = now - createdAt;
+
+                    // Adiciona ou remove a classe 'overdue-order' com base no tempo
+                    card.classList.toggle('overdue-order', age > OVERDUE_THRESHOLD);
+                } catch (e) {
+                    console.error('Erro ao verificar pedido atrasado:', card.id, e);
+                }
+            });
+        }
+
+        // Iniciar
+        document.addEventListener('DOMContentLoaded', () => {
+            const soundToggle = document.getElementById('sound-toggle');
+            soundToggle.addEventListener('change', (e) => {
+                soundEnabled = e.target.checked;
+            });
+
+            // Aplica as cores e a responsividade
+            applyMenuColors();
+            setupResponsiveSidebar();
+
+            // Inicializa a funcionalidade de arrastar e soltar
+            initializeKanban();
+
+            // Configura os botões de filtro
+            setupFilters();
+
+            // Carrega os pedidos iniciais e se inscreve para atualizações em tempo real
+            fetchInitialOrders();
+            subscribeToChanges();
+
+            // Inicia a verificação de pedidos atrasados a cada minuto
+            setInterval(checkOverdueOrders, 60000);
+            setTimeout(checkOverdueOrders, 2000); // Roda uma vez logo após o carregamento inicial para garantir a verificação
+
+            // Listener para sair da tela cheia com a tecla ESC
+            document.addEventListener('fullscreenchange', () => {
+                if (!document.fullscreenElement) {
+                    if (document.body.classList.contains('fullscreen-mode')) toggleFullScreen();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
+    </script>
+</body>
+</html>
